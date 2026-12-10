@@ -9040,7 +9040,6 @@ async function syncYandexCloudSave(){
       }catch(e){}
     }
     window.__CASEARENA_IDENTITY_READY__=true;
-    if(apiBase())queueOnlineSync();
     const data=await cloudApi.load();
     const raw=data&&data.caseArenaSave;
     let cloud=null;
@@ -9065,6 +9064,7 @@ async function syncYandexCloudSave(){
     console.warn('[Case Arena] Could not load cloud save:',e);
     cloudApi.save(JSON.stringify(S));
   }
+  if(apiBase())queueOnlineSync();
 }
 if(window.__CASEARENA_YA_READY__)syncYandexCloudSave();
 else window.addEventListener('casearena:yandex-ready',syncYandexCloudSave,{once:true});
