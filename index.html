@@ -9023,7 +9023,7 @@ async function syncYandexCloudSave(){
     const uniqueId=typeof player.getUniqueID==='function'?String(player.getUniqueID()||''):'';
     const identityData=await player.getData(['caseArenaApiIdentity']);
     let identity=identityData&&identityData.caseArenaApiIdentity;
-    if((!identity||typeof identity.id!=='string'||typeof identity.secret!=='string')&&uniqueId){
+    if((!identity||!/^yag-[a-zA-Z0-9_-]{2,96}$/.test(identity.id)||typeof identity.secret!=='string'||identity.secret.length<16)&&uniqueId){
       const safeId='yag-'+uniqueId.replace(/[^a-zA-Z0-9_-]/g,'').slice(0,90);
       const bytes=new Uint8Array(24);
       try{window.crypto.getRandomValues(bytes);}catch(e){for(let i=0;i<bytes.length;i++)bytes[i]=Math.floor(Math.random()*256);}
