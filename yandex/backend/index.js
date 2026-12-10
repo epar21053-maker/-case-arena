@@ -52,7 +52,8 @@ async function authPlayer(id,token,event){
  if(typeof token!=='string'||token.length<16||token.length>200)return {error:'Missing player token.'};
  const h=sha('tok:'+token);let p=await getPlayer(id);
  if(!p){if(!allowNewProfile(event))return {error:'Too many new profiles from this network; try later.',code:429};if((await getAllPlayers()).length>=MAX_PLAYERS)return {error:'Server is full; try later.',code:503};p={id,h,name:'Игрок',balance:0,earned:0,ads:0,lost:0,wins:0,updatedAt:Date.now(),created:Date.now(),syncs:0,fresh:true};}
- else if(!p.h)p.h=h;else if(p.h!==h)return {error:'Profile belongs to another player.',code:403};
+ else if(!p.h){p.h=h;await putPlayer(p);}else if(p.h!==h)return {error:'Profile belongs to another player.',code:403};
+ if(!await getPlayer(id))await putPlayer(p);
  return {player:p};
 }
 function applyProfile(p,raw){
