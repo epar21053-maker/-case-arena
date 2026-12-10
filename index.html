@@ -1537,7 +1537,7 @@ const entry=u=>S.inv.find(e=>e.uid===u);
 
 /* ===== achievements + online leaderboard ===== */
 const PLAYER_KEY='kejs-arena-player-id-v1',API_KEY='kejs-arena-api-v1';
-const PLAYER_ID=(()=>{try{let id=localStorage.getItem(PLAYER_KEY);if(!id){id='player-'+Math.random().toString(36).slice(2,10)+'-'+Date.now().toString(36);localStorage.setItem(PLAYER_KEY,id);}return id;}catch(e){return 'player-'+Math.random().toString(36).slice(2,12);}})();
+let PLAYER_ID=(()=>{try{let id=localStorage.getItem(PLAYER_KEY);if(!id){id='player-'+Math.random().toString(36).slice(2,10)+'-'+Date.now().toString(36);localStorage.setItem(PLAYER_KEY,id);}return id;}catch(e){return 'player-'+Math.random().toString(36).slice(2,12);}})();
 const ACHIEVEMENTS=[
  {id:'first_case',icon:'cases',name:'Первый дроп',desc:'Открой первый платный или ежедневный кейс.',reward:150,ok:()=>S.stats.opened>=1},
  {id:'cases_10',icon:'cases',name:'Коллекционер коробок',desc:'Открой 10 кейсов.',reward:500,ok:()=>S.stats.opened>=10},
@@ -1592,7 +1592,7 @@ function syncAchievements(){
 }
 let onlineTimer=0,lastSync=0,lastPub=0,PID='';
 try{PID=localStorage.getItem('kejs-arena-pid-v1')||'';}catch(e){}
-const PLAYER_SECRET=(function(){
+let PLAYER_SECRET=(function(){
   try{
     let s=localStorage.getItem('kejs-arena-secret-v1');
     if(!s){const a=new Uint8Array(18);try{window.crypto.getRandomValues(a);}catch(e){for(let i=0;i<a.length;i++)a[i]=Math.floor(Math.random()*256);}
@@ -9019,6 +9019,28 @@ async function syncYandexCloudSave(){
   const cloudApi=window.CaseArenaYandex;
   if(!cloudApi||!cloudApi.player)return;
   try{
+    const player=cloudApi.player;
+    const uniqueId=typeof player.getUniqueID==='function'?String(player.getUniqueID()||''):'';
+    const identityData=await player.getData(['caseArenaApiIdentity']);
+    let identity=identityData&&identityData.caseArenaApiIdentity;
+    if((!identity||typeof identity.id!=='string'||typeof identity.secret!=='string')&&uniqueId){
+      const safeId='yag-'+uniqueId.replace(/[^a-zA-Z0-9_-]/g,'').slice(0,90);
+      const bytes=new Uint8Array(24);
+      try{window.crypto.getRandomValues(bytes);}catch(e){for(let i=0;i<bytes.length;i++)bytes[i]=Math.floor(Math.random()*256);}
+      identity={id:safeId,secret:Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('')};
+      await player.setData({caseArenaApiIdentity:identity},true);
+    }
+    if(identity&&/^yag-[a-zA-Z0-9_-]{2,96}$/.test(identity.id)&&typeof identity.secret==='string'&&identity.secret.length>=16){
+      const changed=PLAYER_ID!==identity.id||PLAYER_SECRET!==identity.secret;
+      PLAYER_ID=identity.id;PLAYER_SECRET=identity.secret;
+      try{
+        localStorage.setItem(PLAYER_KEY,PLAYER_ID);
+        localStorage.setItem('kejs-arena-secret-v1',PLAYER_SECRET);
+        if(changed){localStorage.removeItem('kejs-arena-pid-v1');PID='';}
+      }catch(e){}
+    }
+    window.__CASEARENA_IDENTITY_READY__=true;
+    if(apiBase())queueOnlineSync();
     const data=await cloudApi.load();
     const raw=data&&data.caseArenaSave;
     let cloud=null;
