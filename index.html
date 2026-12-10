@@ -7958,7 +7958,7 @@ function menuHTML(){
   }
   const stat=UI.tab==='game'&&UI.stat?'<span class="cs-stat">'+UI.stat+'</span>':'';
   return '<div class="rg-box wide cs-menu"><div class="cs-mh"><div class="cs-logo"><i></i>Штурм</div><div class="cs-tabs">'+tabs+'</div></div><div class="cs-mb">'+body+'</div>'+
-   '<div class="row cs-mf"><button type="button" class="btn big" data-act="cs-act" data-a="start">'+(GS.on?'Новый матч':'Начать матч')+'</button>'+(GS.on?'<button type="button" class="btn ghost" data-act="cs-act" data-a="resume">Продолжить</button>':'')+(netAvail()?'<button type="button" class="btn ghost" data-act="cs-act" data-a="net">Сетевая игра</button>':'')+'<button type="button" class="btn ghost" data-act="cs-act" data-a="fs">На весь экран</button>'+(SA&&/^(localhost|127\.)/.test(location.hostname)?'<button type="button" class="btn ghost" data-act="cs-act" data-a="quit-app">Выйти из игры</button>':'')+stat+'</div></div>';
+   '<div class="row cs-mf"><button type="button" class="btn big" data-act="cs-act" data-a="start">'+(GS.on?'Новый матч':'Начать матч')+'</button>'+(GS.on?'<button type="button" class="btn ghost" data-act="cs-act" data-a="resume">Продолжить</button>':'')+'<button type="button" class="btn ghost" data-act="cs-act" data-a="fs">На весь экран</button>'+(SA&&/^(localhost|127\.)/.test(location.hostname)?'<button type="button" class="btn ghost" data-act="cs-act" data-a="quit-app">Выйти из игры</button>':'')+stat+'</div></div>';
 }
 function menuShow(){const ov=$('#csOv');if(!ov)return;const b=ov.querySelector('.cs-mb'),st=b?b.scrollTop:0;ov.hidden=false;ov.innerHTML=menuHTML();const nb=ov.querySelector('.cs-mb');if(nb){nb.scrollTop=st;const gp=nb.querySelector('.rg-gp');if(gp&&UI.gearJust){gp.scrollIntoView({block:'nearest'});UI.gearJust=false;}}
   const r=ov.querySelector('[data-cs-range]');if(r)r.addEventListener('input',()=>{const v=parseFloat(r.value);csData().set.sens=v;const l=r.previousElementSibling;if(l)l.textContent='Чувствительность камеры: '+v.toFixed(2).replace('.',',');});
@@ -8121,7 +8121,7 @@ Object.assign(NET,{mode:null,ws:null,st:'off',code:'',host:0,peers:{},L:null,vie
 const nowS=()=>performance.now()/1000;
 const r1=v=>Math.round(v*10)/10;
 const netName=()=>{const n=NET.nameIn!=null?NET.nameIn:((SA?S.saName:S.nickname)||NET.hostName||'Игрок');return String(n).replace(/[<>&"'\\]/g,'').trim().slice(0,16)||'Игрок';};
-function netAvail(){try{if(window.__YAGAMES_PLATFORM__||typeof ysdk!=='undefined'||window.__YA_SDK_LOADING__)return !!String(window.CASE_ARENA_WS_URL||'').trim();return !window.__YA_SDK_ERROR__;}catch(e){return false;}}
+function netAvail(){return false;}
 const mapName=id=>{const m=MAPDEFS.find(x=>x.id===id);return m?m.name:'Случайная';};
 const netToast=t=>{try{if(typeof toast==='function')toast(t);}catch(e){}};
 
