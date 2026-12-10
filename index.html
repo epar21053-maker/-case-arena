@@ -7,6 +7,7 @@
 <title>Кейс Арена — открывай кейсы с друзьями</title>
 <meta name="description" content="Бесплатная игра: кейсы, апгрейды, контракты, ракета и общий рейтинг игроков. Игровая валюта, без реальных денег.">
 <meta name="theme-color" content="#090b13">
+<script src="yandex-config.js"></script>
 <meta property="og:title" content="Кейс Арена">
 <meta property="og:description" content="Открывай кейсы, делай апгрейды и попади в таблицу лидеров. Игровая валюта, без реальных денег.">
 <meta property="og:type" content="website">
@@ -1599,7 +1600,7 @@ const PLAYER_SECRET=(function(){
     return s;
   }catch(e){return Math.random().toString(36).slice(2)+Math.random().toString(36).slice(2)+'xxxxxxxx';}
 })();
-function apiBase(){return (ONLINE&&location.protocol!=='file:'&&!window.__YAGAMES_PLATFORM__&&!window.__YA_SDK_LOADING__)?location.origin:'';}
+function apiBase(){const endpoint=String(window.CASE_ARENA_API_URL||'').trim().replace(/\/+$/,'');if(window.__YAGAMES_PLATFORM__||window.__YA_SDK_LOADING__||window.__YA_SDK_ERROR__)return /^https:\/\//i.test(endpoint)?endpoint:'';return (ONLINE&&location.protocol!=='file:')?location.origin:'';}
 function apiHeaders(){return {'Content-Type':'application/json','X-Player-Token':PLAYER_SECRET};}
 function queueOnlineSync(){
   if(!apiBase())return;
@@ -8120,7 +8121,7 @@ Object.assign(NET,{mode:null,ws:null,st:'off',code:'',host:0,peers:{},L:null,vie
 const nowS=()=>performance.now()/1000;
 const r1=v=>Math.round(v*10)/10;
 const netName=()=>{const n=NET.nameIn!=null?NET.nameIn:((SA?S.saName:S.nickname)||NET.hostName||'Игрок');return String(n).replace(/[<>&"'\\]/g,'').trim().slice(0,16)||'Игрок';};
-function netAvail(){try{return typeof ysdk==='undefined'&&!window.__YA_SDK_LOADING__&&!window.__YAGAMES_PLATFORM__;}catch(e){return false;}}
+function netAvail(){try{return typeof ysdk==='undefined'&&!window.__YA_SDK_LOADING__&&!window.__YAGAMES_PLATFORM__&&!window.__YA_SDK_ERROR__;}catch(e){return false;}}
 const mapName=id=>{const m=MAPDEFS.find(x=>x.id===id);return m?m.name:'Случайная';};
 const netToast=t=>{try{if(typeof toast==='function')toast(t);}catch(e){}};
 
@@ -8765,7 +8766,7 @@ function viewLeaderboard(app){
 }
 async function loadLeaderboard(){
   const base=apiBase(),category=state.lbCategory,token=++state.lbRequest,status=$('#lbStatus');
-  if(window.__YAGAMES_PLATFORM__&&window.ysdk&&window.ysdk.leaderboards){
+  if(!base&&window.__YAGAMES_PLATFORM__&&window.ysdk&&window.ysdk.leaderboards){
     if(category!=='earned'){
       drawLeaderboardRows([localProfile()],category);
       if(status)status.textContent='Эта категория пока показывает твою локальную статистику. Общий рейтинг Яндекса подключён для показателя «Заработал».';
