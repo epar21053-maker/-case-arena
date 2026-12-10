@@ -9,7 +9,7 @@ const REF_TH=[500,5000,50000,500000,1200000], REF_RW=[500,5000,25000,250000,6000
 const TIERS=[['Ширпотреб','#8f9aa6'],['Обычный','#6fb1e0'],['Армейский','#4a7cff'],['Редкий','#9a68ff'],['Мистический','#d84fe0'],['Легендарный','#ff4d6a'],['Тайный','#ff8a3a'],['Золотой','#ffc83a'],['Космический','#37e0cf'],['Запредельный','#f2f6ff']];
 const CAT=require('./catalog.json');
 let dbPromise;
-const ipHits=new Map(), newByIp=new Map();
+const ipHits=new Map(), newByIp=new Map(), dropHits=new Map();
 let newGlobal=[];
 const sha=v=>crypto.createHash('sha256').update(String(v)).digest('hex');
 const pidOf=id=>sha('pid:'+id).slice(0,12);
@@ -51,9 +51,12 @@ async function authPlayer(id,token,event){
  if(!/^[a-zA-Z0-9_-]{6,100}$/.test(id))return {error:'Invalid profile id.'};
  if(typeof token!=='string'||token.length<16||token.length>200)return {error:'Missing player token.'};
  const h=sha('tok:'+token);let p=await getPlayer(id);
- if(!p){if(!allowNewProfile(event))return {error:'Too many new profiles from this network; try later.',code:429};if((await getAllPlayers()).length>=MAX_PLAYERS)return {error:'Server is full; try later.',code:503};p={id,h,name:'Игрок',balance:0,earned:0,ads:0,lost:0,wins:0,updatedAt:Date.now(),created:Date.now(),syncs:0,fresh:true};}
- else if(!p.h){p.h=h;await putPlayer(p);}else if(p.h!==h)return {error:'Profile belongs to another player.',code:403};
- if(!await getPlayer(id))await putPlayer(p);
+ if(!p){
+  if(!allowNewProfile(event))return {error:'Too many new profiles from this network; try later.',code:429};
+  if((await getAllPlayers()).length>=MAX_PLAYERS)return {error:'Server is full; try later.',code:503};
+  p={id,h,name:'Игрок',balance:0,earned:0,ads:0,lost:0,wins:0,updatedAt:Date.now(),created:Date.now(),syncs:0,fresh:true};
+  await putPlayer(p);
+ }else if(!p.h){p.h=h;await putPlayer(p);}else if(p.h!==h)return {error:'Profile belongs to another player.',code:403};
  return {player:p};
 }
 function applyProfile(p,raw){
@@ -80,6 +83,8 @@ async function publishDrops(raw,headers,event){
  const id=String(raw.id||'').trim(),auth=await authPlayer(id,headers['x-player-token'],event);if(auth.error)return response(auth.code||400,{error:auth.error});
  if(!Array.isArray(raw.drops)||raw.drops.length<1||raw.drops.length>6)return response(400,{error:'Provide between 1 and 6 drops.'});
  const now=Date.now(),pid=pidOf(id),name=cleanText(raw.name,'Игрок',22);
+ let rate=dropHits.get(id);if(!rate||now-rate.start>60000){rate={start:now,count:0};dropHits.set(id,rate);}
+ if(rate.count+raw.drops.length>24)return response(429,{error:'Too many drops.'});rate.count+=raw.drops.length;
  const fresh=raw.drops.map((e,i)=>{const item=e&&CAT.items[num(e.itemId,1e6)],caseName=e&&CAT.cases.includes(String(e.caseName))?String(e.caseName):'Кейс';if(!item)return null;const tier=Math.max(0,Math.min(TIERS.length-1,num(item[2],99)));return {id:now.toString(36)+'-'+crypto.randomBytes(4).toString('hex')+'-'+i,pid,playerName:name,caseName,itemName:cleanText(item[0],'Предмет',90),price:Math.min(num(item[1]),MAX_DROP_PRICE),tierName:TIERS[tier][0],tierColor:TIERS[tier][1],createdAt:now+i};}).filter(Boolean);
  if(!fresh.length)return response(400,{error:'No valid drops.'});
  const current=await getAllDrops();for(const d of fresh)await putDrop(d);const all=[...fresh,...current].sort((a,b)=>Number(b.createdAt)-Number(a.createdAt));for(const old of all.slice(MAX_DROPS))await deleteDrop(old.id);
