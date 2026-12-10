@@ -1215,19 +1215,50 @@ body.rg-full{overflow:hidden}
 </svg>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<div class="modal" id="adm" hidden>
-  <div class="adcard" role="dialog" aria-modal="true" aria-label="Реклама">
-    <div class="adtop"><span>Реклама</span><span id="adT">5 с</span></div>
-    <div class="adbody" id="adBody"></div>
-    <div class="prog"><i id="adP"></i></div>
-    <div class="adfoot">
-      <button class="btn big" id="adClaim" data-act="ad-claim" type="button" disabled>Награда через 5 с</button>
-      <button class="btn ghost sm" data-act="ad-close" type="button">Закрыть без награды</button>
-      <small>Это игровая «реклама»: все компании выдуманы.</small>
-    </div>
-  </div>
-</div>
-
+<script>
+/* Yandex Games SDK bootstrap. The platform serves /sdk.js inside the game iframe. */
+(function(){
+  window.__YA_SDK_LOADING__ = true;
+  var s = document.createElement('script');
+  s.src = '/sdk.js';
+  s.async = true;
+  s.onload = async function(){
+    window.__YAGAMES_PLATFORM__ = true;
+    window.__YA_SDK_LOADING__ = false;
+    try {
+      if (!window.YaGames || typeof window.YaGames.init !== 'function') throw new Error('YaGames.init unavailable');
+      var sdk = await window.YaGames.init();
+      window.ysdk = sdk;
+      var readySent = false;
+      function markReady(){
+        if (readySent) return;
+        readySent = true;
+        try { sdk.features && sdk.features.LoadingAPI && sdk.features.LoadingAPI.ready(); } catch(e) {}
+        try { sdk.features && sdk.features.GameplayAPI && sdk.features.GameplayAPI.start(); } catch(e) {}
+      }
+      if (window.__CASEARENA_READY__) markReady();
+      else window.addEventListener('casearena:ready', markReady, { once: true });
+      if (typeof sdk.on === 'function') {
+        sdk.on('game_api_pause', function(){
+          try { sdk.features && sdk.features.GameplayAPI && sdk.features.GameplayAPI.stop(); } catch(e) {}
+        });
+        sdk.on('game_api_resume', function(){
+          try { sdk.features && sdk.features.GameplayAPI && sdk.features.GameplayAPI.start(); } catch(e) {}
+        });
+      }
+      window.dispatchEvent(new Event('casearena:yandex-ready'));
+    } catch(e) {
+      console.warn('[Case Arena] Yandex SDK initialization failed:', e);
+      window.__YA_SDK_ERROR__ = true;
+    }
+  };
+  s.onerror = function(){
+    window.__YA_SDK_LOADING__ = false;
+    window.__YA_SDK_ERROR__ = true;
+  };
+  document.head.appendChild(s);
+})();
+</script>
 <script>
 (function(){
 'use strict';
@@ -1529,7 +1560,7 @@ const PLAYER_SECRET=(function(){
     return s;
   }catch(e){return Math.random().toString(36).slice(2)+Math.random().toString(36).slice(2)+'xxxxxxxx';}
 })();
-function apiBase(){return (ONLINE&&location.protocol!=='file:')?location.origin:'';}
+function apiBase(){return (ONLINE&&location.protocol!=='file:'&&!window.__YAGAMES_PLATFORM__&&!window.__YA_SDK_LOADING__)?location.origin:'';}
 function apiHeaders(){return {'Content-Type':'application/json','X-Player-Token':PLAYER_SECRET};}
 function queueOnlineSync(){
   if(!apiBase())return;
@@ -2142,71 +2173,67 @@ async function doContract(){
 }
 
 /* ===== ads ===== */
-const ADS=[
- {h:'ТурбоТапки 3000',t:'Тапки, которые сами находят вас ночью.',c:'#ff7a45',k:'sneaker',s:'−70%'},
- {h:'Облачный борщ',t:'Горячий борщ из облака. Подписка на тарелку.',c:'#e5484d',k:'trophy',s:'1 ₽'},
- {h:'Тишина Про',t:'Наушники отключают все звуки. Даже будильник.',c:'#3e8bff',k:'phones',s:'NEW'},
- {h:'Банк «Пятак»',t:'Вклад под 0,01% и мягкий диван в отделении.',c:'#2fbf8f',k:'crown',s:'0,01%'},
- {h:'Дрон-Курьер',t:'Принесёт всё. Кроме того, что вы заказывали.',c:'#a56bff',k:'drone',s:'−50%'},
- {h:'Маска «Не узнали»',t:'Для тех, кто снова сказал: «Я только посмотреть».',c:'#36b7c9',k:'mask',s:'ХИТ'},
- {h:'Стикер «Я старался»',t:'Клеится на любой результат. Даже на провал.',c:'#ffba4a',k:'sticker',s:'2+1'},
- {h:'Рюкзак без дна',t:'Помещается всё. Кроме чувства меры.',c:'#8f72ff',k:'backpack',s:'−35%'},
- {h:'Ключ от всего',t:'Открывает дверь. Иногда даже нужную.',c:'#e8b24a',k:'key',s:'VIP'},
- {h:'Монета «Орёл-решка»',t:'Теперь можно не принимать решения самостоятельно.',c:'#d9a441',k:'coin',s:'50/50'},
- {h:'Значок победителя',t:'Вручается за победу над собственным будильником.',c:'#efbf49',k:'badge',s:'ТОП'},
- {h:'Энергосфера X',t:'Батарейка для вашего внутреннего перфекциониста.',c:'#34d4d0',k:'orb',s:'MAX'},
- {h:'Артефакт «Потом»',t:'Хранит все дела, которые можно сделать завтра.',c:'#b06bff',k:'artifact',s:'RARE'},
- {h:'Кофе «Ещё пять минут»',t:'Ускоряет утро. На целых пять минут.',c:'#a8785c',k:'watch',s:'−20%'},
- {h:'Страховка от мисклика',t:'Не покрывает мисклик по кнопке «Купить».',c:'#4e9fe8',k:'shield',s:'NEW'},
- {h:'Корона домашнего босса',t:'Управляй диваном так, как ты этого достоин.',c:'#efc04f',k:'crown',s:'KING'},
- {h:'Кристалл дедлайна',t:'Светится ярче, когда осталось три минуты.',c:'#49d4c2',k:'crystal',s:'URGENT'},
- {h:'Амулет удачного дропа',t:'Не гарантирует удачу. Зато очень красивый.',c:'#d65fe0',k:'amulet',s:'LUCK'},
- {h:'Сейф «На чёрный день»',t:'Открывается только в день зарплаты. Не вашей.',c:'#e8b24a',k:'artifact',s:'SAVE'},
- {h:'Кроссовки «AFK»',t:'Для бегства от ответственности на высокой скорости.',c:'#43c4a6',k:'sneaker',s:'GO'},
- {h:'Часы «Почти вовремя»',t:'Показывают время с оптимистичным округлением.',c:'#4e8ce8',k:'watch',s:'−15%'},
- {h:'Набор «Тактик дивана»',t:'Для стратегических решений без необходимости вставать.',c:'#6c8fae',k:'helmet',s:'PRO'},
- {h:'Пылесос монет',t:'Собирает мелочь. Не собирает финансовую грамотность.',c:'#73bf73',k:'coin',s:'SALE'},
- {h:'Антистресс «Джекпот»',t:'Сожми перед открытием. Не помогает, но приятно.',c:'#e65b70',k:'ring',s:'HOT'},
- {h:'Лицензия на блеск',t:'Придаёт любому предмету вид дорогого предмета.',c:'#fac95a',k:'badge',s:'GOLD'},
- {h:'Кейс внутри кейса',t:'Матрешка для тех, кому мало одной рулетки.',c:'#c47bff',k:'backpack',s:'WOW'},
- {h:'Супер-клей «Ещё один раунд»',t:'Склеивает вас с креслом на весь вечер.',c:'#ff8a4f',k:'sticker',s:'NEW'},
- {h:'План «Разбогатеть завтра»',t:'В комплекте таблица и очень уверенная обложка.',c:'#44bfa1',k:'trophy',s:'FREE'},
- {h:'Премиум-пауза',t:'Ничего не делает, но делает это со вкусом.',c:'#9299a8',k:'phones',s:'ZEN'},
- {h:'Ключ от удачи',t:'К замку не подходит. Зато подходит к вашей коллекции.',c:'#d7a947',k:'key',s:'RARE'}
-]
-const AD_REWARD=500,AD_SECS=5,AD_COOLDOWN=120000,AD_LAST_KEY='caseArenaLastAdAt_v1';
-const ad={n:0,left:0,h:0,ready:false};
+const AD_REWARD=500,AD_COOLDOWN=120000,AD_LAST_KEY='caseArenaLastAdAt_v1';
+const ad={busy:false};
 function lastAdAt(){try{return +(localStorage.getItem(AD_LAST_KEY)||0)}catch(e){return 0}}
 function adWait(){return Math.max(0,AD_COOLDOWN-(Date.now()-lastAdAt()))}
 function updateAdAccess(){
   const b=$('#adBtn');if(!b)return;
-  const wait=adWait(),poor=S.money<500,allowed=poor&&wait===0&&!state.busy;
+  const wait=adWait(),poor=S.money<500,sdkReady=!!(window.ysdk&&window.ysdk.adv&&typeof window.ysdk.adv.showRewardedVideo==='function');
+  const allowed=poor&&wait===0&&!state.busy&&!ad.busy&&sdkReady;
   b.disabled=!allowed;b.classList.toggle('pulse',allowed);
-  b.title=!poor?'Реклама доступна только при балансе меньше 500':wait>0?'Подожди '+Math.ceil(wait/1000)+' сек.':'Можно смотреть рекламу';
-  const lb=$('#adLbl');if(lb)lb.textContent=(!poor?'Реклама':wait>0?'Через '+Math.ceil(wait/1000)+' с':'Реклама +500');
+  b.title=!sdkReady?'Реклама появится после запуска игры на Яндекс Играх':!poor?'Реклама доступна только при балансе меньше 500':wait>0?'Подожди '+Math.ceil(wait/1000)+' сек.':'Посмотреть видео и получить +'+fmt(AD_REWARD);
+  const lb=$('#adLbl');if(lb)lb.textContent=!sdkReady?'Реклама недоступна':!poor?'Реклама':wait>0?'Через '+Math.ceil(wait/1000)+' с':'Реклама +'+fmt(AD_REWARD);
+}
+function grantAdReward(){
+  if(S.money>=500){toast('Реклама доступна только при балансе меньше 500.');return false;}
+  if(adWait()>0)return false;
+  try{localStorage.setItem(AD_LAST_KEY,String(Date.now()))}catch(e){}
+  S.money+=AD_REWARD;S.stats.ads++;S.stats.earned=(S.stats.earned||0)+AD_REWARD;
+  save();sfx.coin();updateTop();toast('+'+fmt(AD_REWARD)+' за просмотр рекламы');
+  if(state.curCase==null&&state.tab==='cases')render();else updateActions();
+  return true;
 }
 function openAd(){
-  if(state.busy)return;
+  if(state.busy||ad.busy)return;
   if(S.money>=500){toast('Реклама доступна только при балансе меньше 500.');updateAdAccess();return;}
   const wait=adWait();if(wait>0){toast('Следующая реклама через '+Math.ceil(wait/1000)+' сек.');updateAdAccess();return;}
-  updateAdAccess();
-  const a=ADS[ad.n++%ADS.length];
-  $('#adBody').style.setProperty('--ac',a.c);
-  $('#adBody').innerHTML='<span class="stk">'+a.s+'</span><svg viewBox="0 0 64 64" style="--c:'+a.c+';--l:'+mixHex(a.c,[255,255,255],.5)+';--d:'+mixHex(a.c,[0,0,0],.5)+'" aria-hidden="true"><use href="#g-'+a.k+'"/></svg><h2>'+a.h+'</h2><p>'+a.t+'</p>';
-  ad.left=AD_SECS;ad.ready=false;
-  const tick=()=>{
-    $('#adT').textContent=ad.left>0?ad.left+' с':'готово';
-    $('#adP').style.width=((AD_SECS-ad.left)/AD_SECS*100)+'%';
-    const b=$('#adClaim');
-    if(ad.left>0){b.disabled=true;b.textContent='Награда через '+ad.left+' с';}
-    else{ad.ready=true;b.disabled=false;b.textContent='Забрать +'+fmt(AD_REWARD);}
+  const sdk=window.ysdk;
+  if(!sdk||!sdk.adv||typeof sdk.adv.showRewardedVideo!=='function'){
+    toast('Вознаграждаемое видео будет доступно после запуска игры на Яндекс Играх.');
+    updateAdAccess();return;
+  }
+  ad.busy=true;updateAdAccess();
+  let rewarded=false,finished=false;
+  const resume=()=>{
+    if(finished)return;
+    finished=true;ad.busy=false;
+    try{sdk.features&&sdk.features.GameplayAPI&&sdk.features.GameplayAPI.start();}catch(e){}
+    updateAdAccess();
   };
-  tick();$('#adP').style.width='0%';
-  $('#adm').hidden=false;
-  clearInterval(ad.h);
-  ad.h=setInterval(()=>{ad.left=Math.max(0,ad.left-1);tick();if(ad.left<=0)clearInterval(ad.h);},1000);
+  try{
+    sdk.features&&sdk.features.GameplayAPI&&sdk.features.GameplayAPI.stop();
+    sdk.adv.showRewardedVideo({callbacks:{
+      onOpen:()=>{try{sdk.features&&sdk.features.GameplayAPI&&sdk.features.GameplayAPI.stop();}catch(e){}},
+      onRewarded:()=>{
+        if(rewarded)return;
+        rewarded=true;
+        grantAdReward();
+      },
+      onClose:()=>{
+        resume();
+        if(!rewarded)toast('Видео не просмотрено до конца — награда не начислена.');
+      },
+      onError:()=>{
+        resume();
+        toast('Не удалось загрузить рекламу. Попробуй позже.');
+      }
+    }});
+  }catch(e){
+    resume();
+    toast('Не удалось запустить рекламу. Попробуй позже.');
+  }
 }
-function closeAd(){clearInterval(ad.h);$('#adm').hidden=true;}
 setInterval(updateAdAccess,1000);
 
 /* ===== daily case ===== */
@@ -8814,15 +8841,6 @@ const H={
   'lb-category'(t){state.lbCategory=t.dataset.k;viewLeaderboard($('#app'));},
   'drops-refresh'(){loadDrops(true);},
   'ad-open'(){openAd();},
-  'ad-claim'(){
-    if(!ad.ready)return;
-    if(S.money>=500){closeAd();toast('Рекламу можно забрать только при балансе меньше 500.');updateAdAccess();return;}
-    closeAd();
-    try{localStorage.setItem(AD_LAST_KEY,String(Date.now()))}catch(e){}
-    S.money+=AD_REWARD;S.stats.ads++;S.stats.earned=(S.stats.earned||0)+AD_REWARD;save();sfx.coin();updateTop();toast('+'+fmt(AD_REWARD)+' за рекламу');
-    if(state.curCase==null&&state.tab==='cases')render();else updateActions();
-  },
-  'ad-close'(){closeAd();},
   'open-daily'(){if(state.busy)return;go('cases',DAILY[dailyInfo().streak-1]);},
   'bt-rounds'(t){if(state.busy)return;state.bt.rounds=+t.dataset.n;$$('#btRounds .chip').forEach(b=>b.classList.toggle('on',+b.dataset.n===state.bt.rounds));drawBtStage();updateActions();},
   'bt-mode'(t){if(state.busy)return;state.bt.mode=t.dataset.m;$$('#btMode .chip').forEach(b=>b.classList.toggle('on',b.dataset.m===state.bt.mode));$('#btModeTxt').textContent=btModeText();},
@@ -8911,6 +8929,8 @@ setTimeout(showWelcome,900);
 setInterval(dailyTick,1000);
 setInterval(()=>{if(document.hidden)return;if(!state.curCase&&state.tab==='drops')loadDrops(false);refreshDropTicker();},6000);
 refreshDropTicker();
+window.__CASEARENA_READY__=true;
+window.dispatchEvent(new Event('casearena:ready'));
 })();
 </script>
 
