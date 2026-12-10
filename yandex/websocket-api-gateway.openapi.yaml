@@ -1,0 +1,20 @@
+openapi: 3.0.0
+info:
+  title: Case Arena WebSocket Relay
+  version: 1.0.0
+paths:
+  /ws:
+    get:
+      responses:
+        '101':
+          description: WebSocket connection established
+      x-yc-apigateway-websocket-connect:
+        x-yc-apigateway-integration: &ws_function
+          type: cloud_functions
+          function_id: WS_FUNCTION_ID
+          tag: "$latest"
+          service_account_id: WS_GATEWAY_SERVICE_ACCOUNT_ID
+      x-yc-apigateway-websocket-message:
+        x-yc-apigateway-integration: *ws_function
+      x-yc-apigateway-websocket-disconnect:
+        x-yc-apigateway-integration: *ws_function
