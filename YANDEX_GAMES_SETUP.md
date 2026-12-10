@@ -43,13 +43,13 @@ WebSocket API Gateway находится в Preview. Соединения огр
 
 ### 3. WebSocket функция и шлюз
 
-1. Создай отдельную Cloud Function `case-arena-ws` с runtime `nodejs22`, entrypoint `ws.handler`, памятью 512 МБ и timeout 10 секунд.
+1. Создай отдельную Cloud Function `case-arena-ws` с runtime `nodejs22`, entrypoint `ws.handler`, памятью 512 МБ и timeout 10 секунд. Её сервисному аккаунту назначь `ydb.editor` на базу и `api-gateway.websocketBroadcaster` на каталог с WebSocket-шлюзом.
 2. Загрузи тот же ZIP содержимого `yandex/backend`.
 3. Укажи ту же переменную `YDB_CONNECTION_STRING` и назначь функции сервисный аккаунт с ролью `ydb.editor` на той же базе.
 4. Создай отдельный API Gateway из `yandex/websocket-api-gateway.openapi.yaml`. Замени:
    - `WS_FUNCTION_ID` — ID функции `case-arena-ws`;
    - `WS_GATEWAY_SERVICE_ACCOUNT_ID` — ID сервисного аккаунта, от имени которого шлюз вызывает функцию.
-5. Выдай этому сервисному аккаунту роль `serverless.functions.invoker` на WebSocket функцию и роль `api-gateway.websocketWriter` для отправки сообщений в WebSocket-подключения.
+5. Выдай этому сервисному аккаунту роль `serverless.functions.invoker` на WebSocket функцию а сервисному аккаунту самой Cloud Function — роль `api-gateway.websocketBroadcaster`, потому что именно функция отправляет сообщения подключённым игрокам.
 6. Скопируй домен шлюза и укажи в `yandex-config.js`:
    `window.CASE_ARENA_WS_URL = 'wss://<домен-шлюза>/ws';`
 
