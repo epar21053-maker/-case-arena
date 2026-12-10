@@ -266,6 +266,7 @@ exports.handler = async function handler(event) {
     if (!meta.gatewayId) return response(400, { error: 'Missing WebSocket connection id.' });
     if (meta.type === 'CONNECT') {
       await database();
+      await pruneExpired();
       const all = await getConnections();
       if (all.length >= MAX_PEERS) return response(429, { error: 'Server is full.' });
       let id = crypto.randomInt(100000, 2000000000);
