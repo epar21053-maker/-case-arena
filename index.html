@@ -1254,9 +1254,13 @@ body.rg-full{overflow:hidden}
       if (!window.YaGames || typeof window.YaGames.init !== 'function') throw new Error('YaGames.init unavailable');
       var sdk = await window.YaGames.init();
       window.ysdk = sdk;
-      var player = await sdk.getPlayer();
-      window.CaseArenaYandex.player = player;
-      window.__CASEARENA_YA_READY__ = true;
+      try {
+        var player = await sdk.getPlayer();
+        window.CaseArenaYandex.player = player;
+        window.__CASEARENA_YA_READY__ = true;
+      } catch(playerError) {
+        console.warn('[Case Arena] Yandex player initialization failed:', playerError);
+      }
       window.dispatchEvent(new Event('casearena:yandex-ready'));
       var readySent = false;
       function markReady(){
@@ -1264,6 +1268,13 @@ body.rg-full{overflow:hidden}
         readySent = true;
         try { sdk.features && sdk.features.LoadingAPI && sdk.features.LoadingAPI.ready(); } catch(e) {}
         try { sdk.features && sdk.features.GameplayAPI && sdk.features.GameplayAPI.start(); } catch(e) {}
+        try {
+          if (sdk.adv && typeof sdk.adv.getBannerAdvStatus === 'function' && typeof sdk.adv.showBannerAdv === 'function') {
+            sdk.adv.getBannerAdvStatus().then(function(status){
+              if (status && !status.stickyAdvIsShowing && !status.reason) sdk.adv.showBannerAdv();
+            }).catch(function(){});
+          }
+        } catch(e) {}
       }
       if (window.__CASEARENA_READY__) markReady();
       else window.addEventListener('casearena:ready', markReady, { once: true });
