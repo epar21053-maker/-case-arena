@@ -1600,7 +1600,7 @@ let PLAYER_SECRET=(function(){
     return s;
   }catch(e){return Math.random().toString(36).slice(2)+Math.random().toString(36).slice(2)+'xxxxxxxx';}
 })();
-function apiBase(){const endpoint=String(window.CASE_ARENA_API_URL||'').trim().replace(/\/+$/,'');if(window.__YAGAMES_PLATFORM__||window.__YA_SDK_LOADING__||window.__YA_SDK_ERROR__)return /^https:\/\//i.test(endpoint)?endpoint:'';return (ONLINE&&location.protocol!=='file:')?location.origin:'';}
+function apiBase(){const endpoint=String(window.CASE_ARENA_API_URL||'').trim().replace(/\/+$/,'');if(window.__YAGAMES_PLATFORM__||window.__YA_SDK_LOADING__||window.__YA_SDK_ERROR__)return window.__CASEARENA_IDENTITY_READY__&&/^https:\/\//i.test(endpoint)?endpoint:'';return (ONLINE&&location.protocol!=='file:')?location.origin:'';}
 function apiHeaders(){return {'Content-Type':'application/json','X-Player-Token':PLAYER_SECRET};}
 function queueOnlineSync(){
   if(!apiBase())return;
@@ -9061,7 +9061,8 @@ async function syncYandexCloudSave(){
       cloudApi.flush();
     }
   }catch(e){
-    console.warn('[Case Arena] Could not load cloud save:',e);
+    console.warn('[Case Arena] Could not load cloud identity/save:',e);
+    window.__CASEARENA_IDENTITY_READY__=true;
     cloudApi.save(JSON.stringify(S));
   }
   if(apiBase())queueOnlineSync();
