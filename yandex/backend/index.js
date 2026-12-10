@@ -120,7 +120,7 @@ exports.handler=async function handler(event){
  try{
   const req=requestOf(event||{});
   if(req.method==='OPTIONS')return response(204,{});
-  if(req.path==='/healthz'||req.path==='/api/health')return response(200,{ok:true,service:'case-arena-yandex-api'});
+  if(req.path==='/healthz'||req.path==='/api/health'){await database();return response(200,{ok:true,service:'case-arena-yandex-api',database:'connected'});}
   if(rateLimited(event||{}))return response(429,{error:'Too many requests; try again in a minute.'});
   if(req.method==='GET'&&req.path==='/api/leaderboard')return await leaderboard(req.url);
   if(req.method==='GET'&&req.path==='/api/drops'){
