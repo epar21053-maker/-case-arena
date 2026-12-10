@@ -1,0 +1,83 @@
+openapi: 3.0.0
+info:
+  title: Case Arena API
+  version: 1.0.0
+servers:
+  - url: https://API_GATEWAY_DOMAIN
+paths:
+  /api/health:
+    get:
+      responses:
+        '200': { description: API health }
+      x-yc-apigateway-integration: &function
+        type: cloud_functions
+        function_id: FUNCTION_ID
+        tag: "$latest"
+        service_account_id: GATEWAY_SERVICE_ACCOUNT_ID
+    options:
+      responses:
+        '204': { description: CORS preflight }
+      x-yc-apigateway-integration: *function
+  /api/leaderboard:
+    get:
+      parameters:
+        - in: query
+          name: category
+          schema: { type: string }
+      responses:
+        '200': { description: Leaderboard }
+      x-yc-apigateway-integration: *function
+    options:
+      responses:
+        '204': { description: CORS preflight }
+      x-yc-apigateway-integration: *function
+  /api/drops:
+    get:
+      parameters:
+        - in: query
+          name: limit
+          schema: { type: integer }
+      responses:
+        '200': { description: Shared drop feed }
+      x-yc-apigateway-integration: *function
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '201': { description: Drops published }
+      x-yc-apigateway-integration: *function
+    options:
+      responses:
+        '204': { description: CORS preflight }
+      x-yc-apigateway-integration: *function
+  /api/profile:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Profile synchronized }
+      x-yc-apigateway-integration: *function
+    options:
+      responses:
+        '204': { description: CORS preflight }
+      x-yc-apigateway-integration: *function
+  /api/ref:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Referral state }
+      x-yc-apigateway-integration: *function
+    options:
+      responses:
+        '204': { description: CORS preflight }
+      x-yc-apigateway-integration: *function
