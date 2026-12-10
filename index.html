@@ -1254,14 +1254,6 @@ body.rg-full{overflow:hidden}
       if (!window.YaGames || typeof window.YaGames.init !== 'function') throw new Error('YaGames.init unavailable');
       var sdk = await window.YaGames.init();
       window.ysdk = sdk;
-      try {
-        var player = await sdk.getPlayer();
-        window.CaseArenaYandex.player = player;
-        window.__CASEARENA_YA_READY__ = true;
-      } catch(playerError) {
-        console.warn('[Case Arena] Yandex player initialization failed:', playerError);
-      }
-      window.dispatchEvent(new Event('casearena:yandex-ready'));
       var readySent = false;
       function markReady(){
         if (readySent) return;
@@ -1286,7 +1278,14 @@ body.rg-full{overflow:hidden}
           try { sdk.features && sdk.features.GameplayAPI && sdk.features.GameplayAPI.start(); } catch(e) {}
         });
       }
-      window.dispatchEvent(new Event('casearena:yandex-ready'));
+      sdk.getPlayer().then(function(player){
+        window.CaseArenaYandex.player = player;
+        window.__CASEARENA_YA_READY__ = true;
+        window.dispatchEvent(new Event('casearena:yandex-ready'));
+      }).catch(function(playerError){
+        console.warn('[Case Arena] Yandex player initialization failed:', playerError);
+        window.dispatchEvent(new Event('casearena:yandex-ready'));
+      });
     } catch(e) {
       console.warn('[Case Arena] Yandex SDK initialization failed:', e);
       window.__YA_SDK_ERROR__ = true;
