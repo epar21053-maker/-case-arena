@@ -115,7 +115,7 @@ echo "[6/7] Granting API Gateway permission and creating/updating gateway..."
 FUNCTION_BINDINGS="$(yc serverless function list-access-bindings --id "$FUNCTION_ID" --format json)"
 if ! jq -e --arg sa "$GATEWAY_SA_ID" '[.. | objects | select((.role_id // .roleId // "") == "functions.functionInvoker" and ((.subject.id // .subjectId // "") == $sa))] | length > 0' >/dev/null <<<"$FUNCTION_BINDINGS"; then
   yc serverless function add-access-binding --id "$FUNCTION_ID" --role functions.functionInvoker --service-account-id "$GATEWAY_SA_ID" --folder-id "$FOLDER_ID"
-}
+fi
 
 SPEC_TMP="$(mktemp)"
 sed -e "s/FUNCTION_ID/$FUNCTION_ID/g" -e "s/GATEWAY_SERVICE_ACCOUNT_ID/$GATEWAY_SA_ID/g" yandex/api-gateway.openapi.yaml > "$SPEC_TMP"
