@@ -8128,7 +8128,7 @@ const netToast=t=>{try{if(typeof toast==='function')toast(t);}catch(e){}};
 /* --- соединение --- */
 function netUrl(){
   const cloud=String(window.CASE_ARENA_WS_URL||'').trim();
-  if(cloud&&(window.__YAGAMES_PLATFORM__||typeof ysdk!=='undefined'||window.__YA_SDK_LOADING__)){
+  if(cloud){
     const u=cloud.replace(/\/+$/,'');
     return /\/ws$/i.test(u)?u:u+'/ws';
   }
@@ -8146,7 +8146,7 @@ function netConnect(){
     NET.ws=ws;NET.st='conn';let done=false;
     const to=setTimeout(()=>{if(!done){done=true;try{ws.close();}catch(e){}rej('Сервер не отвечает');}},7000);
     ws.onopen=()=>{
-      if(String(window.CASE_ARENA_WS_URL||'').trim()&&(window.__YAGAMES_PLATFORM__||typeof ysdk!=='undefined'||window.__YA_SDK_LOADING__)){
+      if(String(window.CASE_ARENA_WS_URL||'').trim()){
         try{ws.send(JSON.stringify({t:'hello'}));}catch(e){}
       }
     };
