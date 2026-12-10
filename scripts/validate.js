@@ -14,9 +14,15 @@ scripts.forEach((source, index) => {
   }
 });
 
+const backend = fs.readFileSync('yandex/backend/index.js', 'utf8');
+new Function(backend);
 JSON.parse(fs.readFileSync('catalog.json', 'utf8'));
+JSON.parse(fs.readFileSync('yandex/backend/catalog.json', 'utf8'));
+JSON.parse(fs.readFileSync('yandex/backend/package.json', 'utf8'));
 
+if (!html.includes('CASE_ARENA_API_URL')) throw new Error('Yandex API endpoint config is not wired');
+if (!backend.includes('YDB_CONNECTION_STRING')) throw new Error('YDB connection is not configured in backend');
 if (!html.includes('showRewardedVideo')) throw new Error('Yandex rewarded video integration is missing');
 if (html.includes('id="adm"')) throw new Error('Legacy simulated ad modal must not be shipped');
 
-console.log('Validated ' + scripts.length + ' inline script(s), catalog.json, and Yandex ad integration.');
+console.log('Validated ' + scripts.length + ' inline script(s), Yandex backend syntax, package/catalog JSON and SDK integration.');
