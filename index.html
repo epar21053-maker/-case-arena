@@ -8744,7 +8744,7 @@ function lbRowsHTML(rows,category){
 function drawLeaderboardRows(rows,category){const body=$('#lbRows');if(body)body.innerHTML=lbRowsHTML(rows,category);}
 function viewLeaderboard(app){
   const base=apiBase();
-  app.innerHTML='<div class="sec-h"><h2>Таблица лидеров</h2><span class="muted">Рейтинг игроков этого сайта</span></div>'+
+  app.innerHTML='<div class="sec-h"><h2>Таблица лидеров</h2><span class="muted">Рейтинг игроков Яндекс Игр и локальная статистика</span></div>'+
   '<section class="panel"><div class="field"><label class="fl" for="playerName">Имя в рейтинге</label><input id="playerName" class="inline-input" type="text" maxlength="22" value="'+esc(S.nickname||'Игрок')+'" placeholder="Твой никнейм"></div>'+
   '<div class="row" style="margin-top:12px"><button class="btn" data-act="lb-save">Сохранить имя</button><button class="btn ghost" data-act="lb-refresh">Обновить</button></div></section>'+
   '<div class="lb-controls">'+Object.keys(LB_CATEGORIES).map(k=>'<button class="chip'+(k===state.lbCategory?' on':'')+'" data-act="lb-category" data-k="'+k+'">'+LB_CATEGORIES[k]+'</button>').join('')+'</div>'+
@@ -8755,6 +8755,47 @@ function viewLeaderboard(app){
 }
 async function loadLeaderboard(){
   const base=apiBase(),category=state.lbCategory,token=++state.lbRequest,status=$('#lbStatus');
+  if(window.__YAGAMES_PLATFORM__&&window.ysdk&&window.ysdk.leaderboards){
+    if(category!=='earned'){
+      drawLeaderboardRows([localProfile()],category);
+      if(status)status.textContent='Эта категория пока показывает твою локальную статистику. Общий рейтинг Яндекса подключён для показателя «Заработал».';
+      return;
+    }
+    try{
+      const sdk=window.ysdk,lb=sdk.leaderboards;
+      const extra=JSON.stringify({
+        balance:S.money,earned:S.stats.earned||0,ads:S.stats.ads||0,lost:S.stats.lost||0,
+        wins:S.stats.wins||0,rogue:S.stats.rogueScore||0,
+        daily:(rgDailyState()||{}).score||0,weekly:(S.rgWeek&&S.rgWeek.score)||0,
+        depth:S.stats.rgDepth||0
+      });
+      try{
+        if(typeof sdk.isAvailableMethod==='function'&&await sdk.isAvailableMethod('leaderboards.setScore')){
+          await lb.setScore('case_arena_earned',Math.max(0,Math.floor(S.stats.earned||0)),extra);
+        }
+      }catch(e){}
+      const data=await lb.getEntries('case_arena_earned',{quantityTop:20,includeUser:true,quantityAround:10});
+      if(token!==state.lbRequest)return;
+      const rows=(Array.isArray(data.entries)?data.entries:[]).map(entry=>{
+        let profile={};
+        try{profile=JSON.parse(entry.extraData||'{}');}catch(e){}
+        return Object.assign(profile,{
+          name:entry.player&&entry.player.publicName||'Игрок',
+          pid:entry.player&&entry.player.uniqueID||'',
+          earned:Number(entry.score)||0
+        });
+      });
+      if(!rows.length)rows.push(localProfile());
+      rows.sort((a,b)=>(+b.earned||0)-(+a.earned||0));
+      drawLeaderboardRows(rows.slice(0,50),category);
+      if(status)status.textContent='Рейтинг Яндекс Игр · записей: '+rows.length+'. Обновлено в '+dropTime(Date.now())+'.';
+    }catch(e){
+      if(token!==state.lbRequest)return;
+      drawLeaderboardRows([localProfile()],category);
+      if(status)status.textContent='Не удалось загрузить рейтинг Яндекса. Проверь, создана ли таблица case_arena_earned в консоли разработчика.';
+    }
+    return;
+  }
   if(!base){drawLeaderboardRows([localProfile()],category);return;}
   try{
     const resp=await fetch(base+'/api/leaderboard?category='+encodeURIComponent(category),{cache:'no-store'});
@@ -8765,9 +8806,12 @@ async function loadLeaderboard(){
     rows.sort((a,b)=>(+b[category]||0)-(+a[category]||0));
     drawLeaderboardRows(rows.slice(0,50),category);
     if(status)status.textContent='Игроков в рейтинге: '+(Number(data.total)||rows.length)+'. Обновлено в '+dropTime(Date.now())+'.';
-  }catch(e){if(token!==state.lbRequest)return;drawLeaderboardRows([localProfile()],category);if(status)status.textContent='Сервер сейчас недоступен. Показана твоя статистика на этом устройстве. Попробуй обновить через минуту.';}
+  }catch(e){
+    if(token!==state.lbRequest)return;
+    drawLeaderboardRows([localProfile()],category);
+    if(status)status.textContent='Сервер сейчас недоступен. Показана твоя статистика на этом устройстве. Попробуй обновить через минуту.';
+  }
 }
-
 /* ===== collection ===== */
 const MILES=[[25,300],[50,800],[100,2000],[200,6000],[300,15000],[400,40000],[480,120000],[600,140000],[720,180000]];
 function viewCollection(app){
@@ -8976,6 +9020,8 @@ async function syncYandexCloudSave(){
       if(restored&&typeof restored.money==='number'&&Array.isArray(restored.inv)){
         S=restored;
         SEEN=new Set(S.seen);
+        cloudApi.pending=null;
+        clearTimeout(cloudApi.timer);
         render();
       }
     }else{
