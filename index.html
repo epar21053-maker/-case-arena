@@ -1219,6 +1219,31 @@ body.rg-full{overflow:hidden}
 /* Yandex Games SDK bootstrap. The platform serves /sdk.js inside the game iframe. */
 (function(){
   window.__YA_SDK_LOADING__ = true;
+  window.CaseArenaYandex = {
+    player: null,
+    pending: null,
+    timer: null,
+    save: function(raw){
+      if(typeof raw !== 'string' || raw.length > 190 * 1024) return;
+      this.pending = raw;
+      if(!this.player) return;
+      clearTimeout(this.timer);
+      this.timer = setTimeout(()=>this.flush(), 3500);
+    },
+    flush: function(){
+      if(!this.player || !this.pending) return;
+      var raw = this.pending;
+      this.pending = null;
+      this.player.setData({caseArenaSave: raw}, false).catch((e)=>{
+        console.warn('[Case Arena] Cloud save failed:', e);
+        this.pending = raw;
+      });
+    },
+    load: async function(){
+      if(!this.player) return {};
+      return await this.player.getData(['caseArenaSave']);
+    }
+  };
   var s = document.createElement('script');
   s.src = '/sdk.js';
   s.async = true;
@@ -1229,6 +1254,10 @@ body.rg-full{overflow:hidden}
       if (!window.YaGames || typeof window.YaGames.init !== 'function') throw new Error('YaGames.init unavailable');
       var sdk = await window.YaGames.init();
       window.ysdk = sdk;
+      var player = await sdk.getPlayer();
+      window.CaseArenaYandex.player = player;
+      window.__CASEARENA_YA_READY__ = true;
+      window.dispatchEvent(new Event('casearena:yandex-ready'));
       var readySent = false;
       function markReady(){
         if (readySent) return;
@@ -1481,7 +1510,7 @@ function load(){
 }
 let S=load();
 let SEEN=new Set(S.seen);
-function save(){try{S.ts=Date.now();syncAchievements();writeSave(JSON.stringify(S));}catch(e){}queueOnlineSync();}
+function save(){try{S.ts=Date.now();syncAchievements();const raw=JSON.stringify(S);writeSave(raw);if(window.CaseArenaYandex)window.CaseArenaYandex.save(raw);}catch(e){}queueOnlineSync();}
 const state={cf:{q:'',sort:'price-asc',tier:0},tab:'cases',curCase:null,busy:false,skip:false,invSort:'price-desc',invSel:new Set(),
   up:{chance:.5,sel:new Set(),target:null,fam:'all',rot:0,cash:0,res:null},ct:{sel:new Set(),cash:0},lbCategory:'earned',lbRequest:0,drop:null,
   bt:{ci:3,rounds:3,mode:'top',bot:null},btDrop:null,newCount:0,dropFeedSeen:new Set(),dropFeedInitialized:false,dropFeedRequest:0};
@@ -8931,6 +8960,35 @@ setInterval(()=>{if(document.hidden)return;if(!state.curCase&&state.tab==='drops
 refreshDropTicker();
 window.__CASEARENA_READY__=true;
 window.dispatchEvent(new Event('casearena:ready'));
+async function syncYandexCloudSave(){
+  const cloudApi=window.CaseArenaYandex;
+  if(!cloudApi||!cloudApi.player)return;
+  try{
+    const data=await cloudApi.load();
+    const raw=data&&data.caseArenaSave;
+    let cloud=null;
+    if(typeof raw==='string'&&raw.length<=190*1024){
+      try{cloud=JSON.parse(raw);}catch(e){}
+    }
+    if(cloud&&typeof cloud.money==='number'&&Array.isArray(cloud.inv)&&(Number(cloud.ts)||0)>(Number(S.ts)||0)){
+      writeSave(raw);
+      const restored=load();
+      if(restored&&typeof restored.money==='number'&&Array.isArray(restored.inv)){
+        S=restored;
+        SEEN=new Set(S.seen);
+        render();
+      }
+    }else{
+      cloudApi.save(JSON.stringify(S));
+      cloudApi.flush();
+    }
+  }catch(e){
+    console.warn('[Case Arena] Could not load cloud save:',e);
+    cloudApi.save(JSON.stringify(S));
+  }
+}
+if(window.__CASEARENA_YA_READY__)syncYandexCloudSave();
+else window.addEventListener('casearena:yandex-ready',syncYandexCloudSave,{once:true});
 })();
 </script>
 
