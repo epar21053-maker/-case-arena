@@ -4,63 +4,80 @@
 
 ## Архитектура
 
-- **Cloud Functions (Node.js 22)** — HTTP API.
-- **Managed Service for YDB** — постоянные профили, общие выпадения и реферальные связи.
-- **API Gateway** — единая HTTPS-точка входа для игры.
-- **Yandex Games SDK** — игровые сохранения, реклама и платформенный рейтинг как резервный вариант.
+- **Cloud Functions (Node.js 22)** — HTTP API и отдельный WebSocket relay.
+- **Managed Service for YDB** — постоянные профили, общие выпадения, реферальные связи, комнаты и подключения «Штурма».
+- **Два API Gateway** — HTTPS для REST и WSS для сетевой игры.
+- **Yandex Games SDK** — облачная идентичность игрока и платформенные функции.
 
-## Перенесённые API
+## REST API
 
-- `GET /api/leaderboard?category=...` — все категории общего рейтинга.
-- `GET /api/drops?limit=60` — общая лента выпадений.
-- `POST /api/drops` — публикация проверенных по каталогу предметов.
-- `POST /api/profile` — синхронизация профиля и серверные ограничения прироста статистики.
-- `POST /api/ref` — привязка приглашений, ступени бонусов и получение наград.
-- `GET /api/health` — проверка работоспособности.
+Функции перечислены в `yandex/backend/index.js`: рейтинги, общая лента выпадений, синхронизация профиля, рефералы и health-check. Таблицы создаются при первом обращении.
 
-Форматы запросов и ответов сохранены совместимыми с текущим клиентом игры. Старый `server.js` не удалён: он остаётся для локального/обычного веб-запуска и как резервная реализация.
+## WebSocket «Штурма»
 
-## Что уже лежит в репозитории
+- `yandex/backend/ws.js` — безсерверный relay, который сохраняет комнаты и подключения в YDB.
+- `yandex/websocket-api-gateway.openapi.yaml` — шаблон WSS API Gateway.
+- `index.html` — клиент сохраняет прежний протокол: `hi`, `ping`, `list`, `create`, `join`, `leave`, `meta`, `to`, `rooms`, `joined`, `peer`, `gone`, `closed`, `m`.
+- Клиент в окружении Яндекс Игр использует `CASE_ARENA_WS_URL`. Для обычного браузера и локальной сети остаётся прежнее подключение.
 
-- `yandex/backend/index.js` — обработчик Cloud Function.
-- `yandex/backend/package.json` — зависимости YDB JS SDK v6.
-- `yandex/backend/schema.sql` — схема трёх таблиц.
-- `yandex/backend/catalog.json` — каталог предметов для валидации выпадений.
-- `yandex/api-gateway.openapi.yaml` — шаблон API Gateway.
-- `yandex-config.js` — адрес API Gateway, который нужно заполнить после создания шлюза.
+WebSocket API Gateway находится в Preview. Соединения ограничены временем жизни 60 минут и закрываются после 10 минут бездействия; клиент игры отправляет ping каждые 2 секунды, но автоматическое переподключение при разрыве матча ещё не реализовано. Максимум сообщения на стороне relay ограничен 28 КБ, чтобы не превышать ограничения кадров API Gateway. См. [официальную документацию WebSocket](https://yandex.cloud/ru/docs/api-gateway/concepts/extensions/websocket).
 
-## Развёртывание в Консоли Яндекс Cloud
+## Что нужно создать в Yandex Cloud
 
-Это нужно сделать один раз в своём облаке. У меня нет доступа к твоему облачному кабинету, поэтому я подготовил код, но не могу создать ресурсы от твоего имени.
+### 1. База YDB
+
+1. Создай Managed Service for YDB в режиме Serverless.
+2. Создай сервисный аккаунт для Cloud Functions и выдай ему роль `ydb.editor` на базу.
+3. Скопируй полный путь к базе для `YDB_CONNECTION_STRING`:
+   `grpcs://ydb.serverless.yandexcloud.net:2135/<полный_путь_к_базе>`.
+
+### 2. REST функция и шлюз
+
+Следуй инструкции в разделе REST ниже:
+- функция `case-arena-api`, runtime `nodejs22`, entrypoint `index.handler`, 512 МБ, timeout 10 секунд;
+- загрузи ZIP содержимого `yandex/backend` (index.js, ws.js, package.json, catalog.json);
+- укажи `YDB_CONNECTION_STRING`;
+- REST Gateway создаётся по `yandex/api-gateway.openapi.yaml`, подставь `FUNCTION_ID` и `GATEWAY_SERVICE_ACCOUNT_ID`;
+- Gateway service account получает `serverless.functions.invoker` на REST функцию;
+- домен шлюза укажи в `CASE_ARENA_API_URL`.
+
+### 3. WebSocket функция и шлюз
+
+1. Создай отдельную Cloud Function `case-arena-ws` с runtime `nodejs22`, entrypoint `ws.handler`, памятью 512 МБ и timeout 10 секунд.
+2. Загрузи тот же ZIP содержимого `yandex/backend`.
+3. Укажи ту же переменную `YDB_CONNECTION_STRING` и назначь функции сервисный аккаунт с ролью `ydb.editor` на той же базе.
+4. Создай отдельный API Gateway из `yandex/websocket-api-gateway.openapi.yaml`. Замени:
+   - `WS_FUNCTION_ID` — ID функции `case-arena-ws`;
+   - `WS_GATEWAY_SERVICE_ACCOUNT_ID` — ID сервисного аккаунта, от имени которого шлюз вызывает функцию.
+5. Выдай этому сервисному аккаунту роль `serverless.functions.invoker` на WebSocket функцию и роль `api-gateway.websocketWriter` для отправки сообщений в WebSocket-подключения.
+6. Скопируй домен шлюза и укажи в `yandex-config.js`:
+   `window.CASE_ARENA_WS_URL = 'wss://<домен-шлюза>/ws';`
+
+### 4. Сборка и проверка
+
+1. Укажи REST и WSS адреса в `yandex-config.js`.
+2. Обнови архив игры в черновике Яндекс Игр.
+3. Проверь REST по `https://<REST-домен>/api/health`.
+4. Проверь WSS: подключение должно пройти, затем клиент отправляет `hello` и получает `hi`; далее создай комнату с одного экземпляра игры и зайди по коду со второго.
+
+## Прежняя инструкция REST (подробности)
 
 1. Создай **Managed Service for YDB** в режиме Serverless.
 2. Создай сервисный аккаунт для Cloud Function и выдай ему роль `ydb.editor` на базу данных.
 3. Создай Cloud Function с именем `case-arena-api`.
-4. Загрузи ZIP-архив содержимого папки `yandex/backend` (внутри архива `index.js`, `package.json`, `catalog.json`).
-5. Для версии функции выбери:
-   - Runtime: `nodejs22`
-   - Entry point: `index.handler`
-   - Память: 512 МБ
-   - Таймаут: 10 секунд
-   - Service account: созданный аккаунт с ролью `ydb.editor`
-6. Добавь переменную окружения `YDB_CONNECTION_STRING`. Формат: `grpcs://ydb.serverless.yandexcloud.net:2135/<полный_путь_к_базе>`.
-7. Создай API Gateway. В файле `yandex/api-gateway.openapi.yaml` замени:
-   - `FUNCTION_ID` — ID Cloud Function;
-   - `GATEWAY_SERVICE_ACCOUNT_ID` — ID аккаунта, которому разрешён вызов функции;
-8. Выдай аккаунту API Gateway роль `serverless.functions.invoker` на Cloud Function. Саму функцию не делай публичной, если шлюз вызывает её от сервисного аккаунта.
-9. После создания шлюза скопируй его HTTPS-домен и впиши его в `yandex-config.js`:
-   `window.CASE_ARENA_API_URL = 'https://<домен-шлюза>';`
-10. Загрузи обновлённый архив игры в черновик Яндекс Игр и проверь API через `/api/health`.
+4. Загрузи ZIP-архив содержимого папки `yandex/backend` (внутри архива корневые файлы `index.js`, `ws.js`, `package.json`, `catalog.json`).
+5. Для версии функции выбери runtime `nodejs22`, entrypoint `index.handler`, память 512 МБ, timeout 10 секунд.
+6. Добавь переменную окружения `YDB_CONNECTION_STRING`.
+7. Создай REST API Gateway по OpenAPI-файлу, подставив ID функции и сервисного аккаунта.
+8. Выдай аккаунту шлюза роль `serverless.functions.invoker` на функцию.
+9. Впиши HTTPS-домен шлюза в `yandex-config.js`.
 
-Таблицы `players`, `drops` и `referrals` создаются автоматически при первом успешном подключении функции к YDB.
+## Ограничения и безопасность
 
-## Важные ограничения и безопасность
+- WebSocket API Gateway находится в Preview; время жизни подключения — до 60 минут, idle timeout — 10 минут. Игра отправляет ping каждые 2 секунды, но при закрытии соединения матч завершится. Автоматическое восстановление матча после переподключения не реализовано.
+- Размер одного сообщения relay ограничен 28 КБ. Более крупные сообщения будут отклоняться; в игровом протоколе обычные сообщения состояния рассчитаны на компактные пакеты.
+- Данные комнат хранятся в YDB. При потере disconnect-события соединение будет очищено после истечения срока хранения (65 минут).
+- ID/secret профиля и мягкие серверные ограничения не являются полной античит-защитой. Проверка подписи Yandex Player на сервере ещё не реализована.
+- Старые локальные JSON-файлы Render автоматически не импортируются. Если резервные файлы существуют, их нужно отдельно импортировать.
+- YDB, Cloud Functions и REST API Gateway могут тарифицироваться. WebSocket API Gateway в документации помечен как Preview.
 
-- Идентификатор профиля на Яндекс Играх привязан к `player.getUniqueID()`, API-секрет хранится в облачных данных игрока и синхронизируется между устройствами. Это сохраняет совместимость с прежней схемой ID/секрет, но не заменяет проверку `player.signature` на сервере. Поэтому серверные ограничения прироста статистики остаются мягким античитом, а не защитой от мотивированного читера.
-- Существующие локальные профили и файлы `leaderboard.json`, `drops.json`, `referrals.json` автоматически не импортируются в YDB. Для старого Render-сервера они могли быть единственной копией данных; если сохранились резервные файлы, их нужно отдельно импортировать.
-- Сетевой режим «Штурм» пока не перенесён. Для него нужен отдельный WebSocket API Gateway с функциями connect/message/disconnect и хранением идентификаторов соединений/комнат в YDB. В Yandex Cloud WebSocket API Gateway сейчас отмечен как Preview.
-- Использование YDB, Cloud Functions и API Gateway может тарифицироваться. Проверь тарифы и лимиты до публикации.
-
-## Проверка
-
-CI проверяет синтаксис JavaScript клиента и backend-функции, JSON каталога и наличие интеграционных файлов. Полноценный smoke test YDB/API Gateway возможен только после развёртывания в твоём облаке.
