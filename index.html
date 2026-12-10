@@ -8120,7 +8120,7 @@ Object.assign(NET,{mode:null,ws:null,st:'off',code:'',host:0,peers:{},L:null,vie
 const nowS=()=>performance.now()/1000;
 const r1=v=>Math.round(v*10)/10;
 const netName=()=>{const n=NET.nameIn!=null?NET.nameIn:((SA?S.saName:S.nickname)||NET.hostName||'Игрок');return String(n).replace(/[<>&"'\\]/g,'').trim().slice(0,16)||'Игрок';};
-function netAvail(){try{return typeof ysdk==='undefined';}catch(e){return false;}}
+function netAvail(){try{return typeof ysdk==='undefined'&&!window.__YA_SDK_LOADING__&&!window.__YAGAMES_PLATFORM__;}catch(e){return false;}}
 const mapName=id=>{const m=MAPDEFS.find(x=>x.id===id);return m?m.name:'Случайная';};
 const netToast=t=>{try{if(typeof toast==='function')toast(t);}catch(e){}};
 
