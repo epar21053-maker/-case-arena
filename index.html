@@ -8121,12 +8121,17 @@ Object.assign(NET,{mode:null,ws:null,st:'off',code:'',host:0,peers:{},L:null,vie
 const nowS=()=>performance.now()/1000;
 const r1=v=>Math.round(v*10)/10;
 const netName=()=>{const n=NET.nameIn!=null?NET.nameIn:((SA?S.saName:S.nickname)||NET.hostName||'Игрок');return String(n).replace(/[<>&"'\\]/g,'').trim().slice(0,16)||'Игрок';};
-function netAvail(){try{return typeof ysdk==='undefined'&&!window.__YA_SDK_LOADING__&&!window.__YAGAMES_PLATFORM__&&!window.__YA_SDK_ERROR__;}catch(e){return false;}}
+function netAvail(){try{if(window.__YAGAMES_PLATFORM__||typeof ysdk!=='undefined'||window.__YA_SDK_LOADING__)return !!String(window.CASE_ARENA_WS_URL||'').trim();return !window.__YA_SDK_ERROR__;}catch(e){return false;}}
 const mapName=id=>{const m=MAPDEFS.find(x=>x.id===id);return m?m.name:'Случайная';};
 const netToast=t=>{try{if(typeof toast==='function')toast(t);}catch(e){}};
 
 /* --- соединение --- */
 function netUrl(){
+  const cloud=String(window.CASE_ARENA_WS_URL||'').trim();
+  if(cloud&&(window.__YAGAMES_PLATFORM__||typeof ysdk!=='undefined'||window.__YA_SDK_LOADING__)){
+    const u=cloud.replace(/\/+$/,'');
+    return /\/ws$/i.test(u)?u:u+'/ws';
+  }
   let h=(NET.custom||'').trim(),ssl=location.protocol==='https:';
   if(h){ssl=/^(wss|https):/i.test(h);h=h.replace(/^[a-z]+:\/\//i,'').replace(/\/.*$/,'');}else h=location.host;
   if(!h)return null;
@@ -8140,6 +8145,11 @@ function netConnect(){
     let ws;try{ws=new WebSocket(url);}catch(e){rej('Не удалось подключиться. Проверь адрес сервера.');return;}
     NET.ws=ws;NET.st='conn';let done=false;
     const to=setTimeout(()=>{if(!done){done=true;try{ws.close();}catch(e){}rej('Сервер не отвечает');}},7000);
+    ws.onopen=()=>{
+      if(String(window.CASE_ARENA_WS_URL||'').trim()&&(window.__YAGAMES_PLATFORM__||typeof ysdk!=='undefined'||window.__YA_SDK_LOADING__)){
+        try{ws.send(JSON.stringify({t:'hello'}));}catch(e){}
+      }
+    };
     ws.onmessage=ev=>{let m;try{m=JSON.parse(ev.data);}catch(e){return;}
       if(m.t==='hi'&&!done){done=true;clearTimeout(to);NET.st='open';NET.id=m.id;clearInterval(NET.pingI);NET.pingI=setInterval(()=>{if(NET.st==='open')netSend({t:'ping',ts:performance.now()});},2000);res();}
       netOnServer(m);};
