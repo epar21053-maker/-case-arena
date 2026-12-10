@@ -5,6 +5,7 @@ let dbPromise = null;
 let driverRef = null;
 let sqlRef = null;
 let tokenProvider = null;
+const rateHits = new Map();
 
 const MAX_ROOMS = 200;
 const MAX_PEERS = 600;
@@ -183,6 +184,7 @@ async function createRoom(conn, message) {
   return response(200, { t: 'joined', c: code, me: conn.id, host: conn.id, max, peers: peerList(room) });
 }
 async function joinRoom(conn, message) {
+  await pruneExpired();
   const code = String(message.c || '').toUpperCase().trim();
   const room = await getRoom(code);
   if (!room) return response(200, { t: 'err', m: 'no_room' });
@@ -198,17 +200,16 @@ async function joinRoom(conn, message) {
 }
 async function handleMessage(conn, message) {
   const now = Date.now();
-  if (now - (conn.rateStart || 0) > 1000) { conn.rateStart = now; conn.rateCount = 0; }
-  conn.rateCount = (conn.rateCount || 0) + 1;
-  if (conn.rateCount > 400) return response(200, '');
-  conn.lastSeenAt = now;
+  let rate = rateHits.get(conn.gatewayId);
+  if (!rate || now - rate.start > 1000) { rate = { start: now, count: 0 }; rateHits.set(conn.gatewayId, rate); }
+  if (++rate.count > 400) return response(200, '');
+  if (rateHits.size > 1000) for (const [key, value] of rateHits) if (now - value.start > 60000) rateHits.delete(key);
 
   switch (message.t) {
     case 'hello':
       await putConnection(conn);
       return response(200, { t: 'hi', id: conn.id });
     case 'ping':
-      await putConnection(conn);
       return response(200, { t: 'pong', ts: message.ts });
     case 'name':
       conn.name = cleanName(message.name);
@@ -219,7 +220,6 @@ async function handleMessage(conn, message) {
       await putConnection(conn);
       return response(200, '');
     case 'list':
-      await putConnection(conn);
       return response(200, { t: 'rooms', rooms: await listRooms() });
     case 'create':
       return await createRoom(conn, message);
@@ -278,6 +278,7 @@ exports.handler = async function handler(event) {
     const conn = await getConnection(meta.gatewayId);
     if (meta.type === 'DISCONNECT') {
       if (conn) { await leaveConnection(conn); await deleteConnection(meta.gatewayId); }
+      rateHits.delete(meta.gatewayId);
       return response(200, '');
     }
     if (!conn) return response(410, { error: 'Connection expired.' });
