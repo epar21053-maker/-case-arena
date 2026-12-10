@@ -5,7 +5,8 @@ set -Eeuo pipefail
 # Run from the repository root in Yandex Cloud Shell after "yc init".
 
 DB_NAME="${DB_NAME:-case-arena-db}"
-SA_NAME="${SA_NAME:-case-arena-runtime}"
+RUNTIME_SA_NAME="${RUNTIME_SA_NAME:-case-arena-runtime}"
+GATEWAY_SA_NAME="${GATEWAY_SA_NAME:-case-arena-gateway}"
 FUNCTION_NAME="${FUNCTION_NAME:-case-arena-api}"
 GATEWAY_NAME="${GATEWAY_NAME:-case-arena-api}"
 REGION="${YC_REGION:-ru-central1}"
@@ -15,6 +16,8 @@ command -v node >/dev/null || { echo "ERROR: Node.js is missing in this shell.";
 command -v npm >/dev/null || { echo "ERROR: npm is missing in this shell."; exit 1; }
 command -v zip >/dev/null || { echo "ERROR: zip is missing in this shell."; exit 1; }
 command -v jq >/dev/null || { echo "ERROR: jq is missing in this shell."; exit 1; }
+command -v curl >/dev/null || { echo "ERROR: curl is missing in this shell."; exit 1; }
+command -v curl >/dev/null || { echo "ERROR: curl is missing in this shell."; exit 1; }
 
 FOLDER_ID="${YC_FOLDER_ID:-$(yc config get folder-id 2>/dev/null || true)}"
 if [[ -z "$FOLDER_ID" || "$FOLDER_ID" == "null" ]]; then
@@ -63,19 +66,25 @@ YDB_CONNECTION_STRING="$(jq -r '.endpoint // empty' <<<"$DB_INFO")"
   echo "ERROR: could not read the full YDB endpoint from CLI output."; exit 1;
 }
 
-echo "[2/7] Creating or finding runtime service account..."
+echo "[2/7] Creating or finding dedicated runtime and gateway service accounts..."
 SA_JSON="$(yc iam service-account list --folder-id "$FOLDER_ID" --format json)"
-SA_ID="$(find_id_by_name "$SA_JSON" "$SA_NAME")"
-if [[ -z "$SA_ID" ]]; then
-  yc iam service-account create --name "$SA_NAME" --folder-id "$FOLDER_ID"
-  SA_ID="$(yc iam service-account get "$SA_NAME" --folder-id "$FOLDER_ID" --format json | jq -r '.id')"
+RUNTIME_SA_ID="$(find_id_by_name "$SA_JSON" "$RUNTIME_SA_NAME")"
+GATEWAY_SA_ID="$(find_id_by_name "$SA_JSON" "$GATEWAY_SA_NAME")"
+if [[ -z "$RUNTIME_SA_ID" ]]; then
+  yc iam service-account create --name "$RUNTIME_SA_NAME" --folder-id "$FOLDER_ID"
+  RUNTIME_SA_ID="$(yc iam service-account get "$RUNTIME_SA_NAME" --folder-id "$FOLDER_ID" --format json | jq -r '.id')"
 fi
-[[ -n "$SA_ID" && "$SA_ID" != "null" ]] || { echo "ERROR: could not resolve service account ID."; exit 1; }
+if [[ -z "$GATEWAY_SA_ID" ]]; then
+  yc iam service-account create --name "$GATEWAY_SA_NAME" --folder-id "$FOLDER_ID"
+  GATEWAY_SA_ID="$(yc iam service-account get "$GATEWAY_SA_NAME" --folder-id "$FOLDER_ID" --format json | jq -r '.id')"
+fi
+[[ -n "$RUNTIME_SA_ID" && "$RUNTIME_SA_ID" != "null" && -n "$GATEWAY_SA_ID" && "$GATEWAY_SA_ID" != "null" ]] || { echo "ERROR: could not resolve service account IDs."; exit 1; }
 
-echo "[3/7] Granting least-privilege YDB access..."
-yc ydb database add-access-binding --id "$DB_ID" --role ydb.editor --service-account-id "$SA_ID" --folder-id "$FOLDER_ID" >/dev/null || {
-  echo "The YDB role may already exist; continuing."
-}
+echo "[3/7] Granting least-privilege YDB access to runtime account..."
+DB_BINDINGS="$(yc ydb database list-access-bindings --id "$DB_ID" --format json)"
+if ! jq -e --arg sa "$RUNTIME_SA_ID" '[.. | objects | select((.role_id // .roleId // "") == "ydb.editor" and ((.subject.id // .subjectId // "") == $sa))] | length > 0' >/dev/null <<<"$DB_BINDINGS"; then
+  yc ydb database add-access-binding --id "$DB_ID" --role ydb.editor --service-account-id "$RUNTIME_SA_ID" --folder-id "$FOLDER_ID"
+fi
 
 echo "[4/7] Installing backend dependencies and packaging function..."
 cd yandex/backend
@@ -99,17 +108,18 @@ yc serverless function version create \
   --memory 512m \
   --execution-timeout 10s \
   --source-path ./case-arena-api.zip \
-  --service-account-id "$SA_ID" \
+  --service-account-id "$RUNTIME_SA_ID" \
   --environment "YDB_CONNECTION_STRING=$YDB_CONNECTION_STRING" \
   --folder-id "$FOLDER_ID"
 
 echo "[6/7] Granting API Gateway permission and creating/updating gateway..."
-yc serverless function add-access-binding --id "$FUNCTION_ID" --role functions.functionInvoker --service-account-id "$SA_ID" --folder-id "$FOLDER_ID" >/dev/null || {
-  echo "Function invoker binding may already exist; continuing."
+FUNCTION_BINDINGS="$(yc serverless function list-access-bindings --id "$FUNCTION_ID" --format json)"
+if ! jq -e --arg sa "$GATEWAY_SA_ID" '[.. | objects | select((.role_id // .roleId // "") == "functions.functionInvoker" and ((.subject.id // .subjectId // "") == $sa))] | length > 0' >/dev/null <<<"$FUNCTION_BINDINGS"; then
+  yc serverless function add-access-binding --id "$FUNCTION_ID" --role functions.functionInvoker --service-account-id "$GATEWAY_SA_ID" --folder-id "$FOLDER_ID"
 }
 
 SPEC_TMP="$(mktemp)"
-sed -e "s/FUNCTION_ID/$FUNCTION_ID/g" -e "s/GATEWAY_SERVICE_ACCOUNT_ID/$SA_ID/g" yandex/api-gateway.openapi.yaml > "$SPEC_TMP"
+sed -e "s/FUNCTION_ID/$FUNCTION_ID/g" -e "s/GATEWAY_SERVICE_ACCOUNT_ID/$GATEWAY_SA_ID/g" yandex/api-gateway.openapi.yaml > "$SPEC_TMP"
 
 GATEWAY_JSON="$(yc serverless api-gateway list --folder-id "$FOLDER_ID" --format json)"
 GATEWAY_ID="$(find_id_by_name "$GATEWAY_JSON" "$GATEWAY_NAME")"
